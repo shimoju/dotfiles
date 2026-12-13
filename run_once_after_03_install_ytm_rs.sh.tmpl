@@ -1,0 +1,34 @@
+{{ if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
+#!/bin/bash
+
+set -euo pipefail
+
+ytm_rs_version='0.4.2'
+ytm_rs_dmg_sha256='239cc2e75e6fdf6a0dcac6736a2f3f8a61f5be1a5153cd31d529f1dead52db99'
+ytm_rs_app='/Applications/ytm-rs.app'
+
+# The installed app updates itself, so the pinned version only seeds a new machine.
+if [[ -d "$ytm_rs_app" ]]; then
+  exit 0
+fi
+
+ytm_rs_tmp="$(mktemp -d "${TMPDIR:-/tmp}/ytm-rs.XXXXXX")"
+
+cleanup() {
+  hdiutil detach -quiet "$ytm_rs_tmp/mnt" 2>/dev/null || true
+  rm -rf -- "$ytm_rs_tmp"
+}
+trap cleanup EXIT
+
+echo 'Install ytm-rs:'
+# The app is not notarized. curl leaves no quarantine attribute, so Gatekeeper
+# does not check it on first launch; the pinned checksum is the integrity check.
+curl -fsSL \
+  "https://github.com/grapedjuice/ytm-rs/releases/download/v${ytm_rs_version}/ytm-rs-setup-${ytm_rs_version}-macos-aarch64.dmg" \
+  -o "$ytm_rs_tmp/ytm-rs.dmg"
+
+printf '%s  %s\n' "$ytm_rs_dmg_sha256" "$ytm_rs_tmp/ytm-rs.dmg" | sha256sum -c -
+
+hdiutil attach -nobrowse -quiet -mountpoint "$ytm_rs_tmp/mnt" "$ytm_rs_tmp/ytm-rs.dmg"
+ditto "$ytm_rs_tmp/mnt/ytm-rs.app" "$ytm_rs_app"
+{{ end -}}
